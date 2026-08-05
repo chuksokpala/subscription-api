@@ -10,9 +10,24 @@ export const createSubscription = async (req, res, next) => {
             user: req.user._id,
         });
 
-        const { workflowRunId } = await workflowClient.trigger({
+        const baseUrl = (SERVER_URL || process.env.RENDER_EXTERNAL_URL || '')
+            .trim()
+            .replace(/^["']|["']$/g, '')
+            .replace(/\/$/, '');
 
-            url: `${SERVER_URL}/api/v1/workflows/subscription/reminder`,
+        if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) {
+            const error = new Error(
+                `SERVER_URL must start with http:// or https://. Current value: "${baseUrl || 'undefined'}"`
+            );
+            error.statusCode = 500;
+            throw error;
+        }
+
+        const workflowUrl = `${baseUrl}/api/v1/workflows/subscription/reminder`;
+        console.log("Triggering workflow at:", workflowUrl);
+
+        const { workflowRunId } = await workflowClient.trigger({
+            url: workflowUrl,
             body: {
                 subscriptionId: subscription._id.toString()
             },
@@ -20,7 +35,6 @@ export const createSubscription = async (req, res, next) => {
                 'content-type': 'application/json'
             },
             retries: 0,
-
         });
         console.log("Workflow triggered:", workflowRunId);
         res.status(201).json({ success: true, data: { subscription, workflowRunId } });
